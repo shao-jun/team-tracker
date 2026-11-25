@@ -44,6 +44,19 @@ const S = {
   reportMdWeek: '',
   pendingImgs: []
 };
+S.view = readView() || 'dashboard';
+(function syncTopbar() {
+  const meta = VIEWS.find(v => v.id === S.view) || VIEWS[0];
+  const t = document.getElementById('page-title');
+  const sub = document.getElementById('page-sub');
+  if (t) t.textContent = meta.title;
+  if (sub) sub.textContent = meta.sub || '';
+  const nav = document.getElementById('nav');
+  if (nav) nav.innerHTML = VIEWS.map(v =>
+    '<button class="nav-item' + (S.view === v.id ? ' active' : '') + '" data-view="' + v.id + '">' +
+    '<span class="ic">' + v.icon + '</span><span>' + v.label + '</span></button>').join('');
+})();
+
 const FIELD_CN = {
   title: '标题', detail: '说明', member_id: '负责人', status: '状态', priority: '优先级',
   category: '类型', progress: '进度', start_date: '开始日期', due_date: '截止日期', estimate: '预估工时'
@@ -51,7 +64,10 @@ const FIELD_CN = {
 
 /* ------------------------------------------------------------ utils */
 function saveView() {
-  try { localStorage.setItem('tt.lastview' + (S.me ? '.' + S.me.id : ''), S.view); } catch (_) {}
+  try {
+    localStorage.setItem('tt.lastview', S.view);
+    if (S.me) localStorage.setItem('tt.lastview.' + S.me.id, S.view);
+  } catch (_) {}
 }
 function readView() {
   try {
@@ -432,7 +448,7 @@ const REM_META = {
 };
 
 /* ------------------------------------------------------------ sidebar */
-function renderSidebar() {
+function renderNav() {
   const rem = buildReminders();
   const nav = document.getElementById('nav');
   nav.innerHTML = VIEWS.map(v => {
@@ -440,6 +456,10 @@ function renderSidebar() {
     return '<button class="nav-item' + (S.view === v.id ? ' active' : '') + '" data-view="' + v.id + '">' +
       '<span class="ic">' + v.icon + '</span><span>' + v.label + '</span>' + badge + '</button>';
   }).join('');
+}
+
+function renderSidebar() {
+  renderNav();
   const sm = document.getElementById('side-members');
   sm.innerHTML = S.data.members.filter(m => m.active !== 0).map(m => {
     const n = S.data.tasks.filter(t => t.member_id === m.id && t.status !== 'done').length;
@@ -1703,8 +1723,6 @@ document.getElementById('btn-new').addEventListener('click', () => openTask('new
   document.getElementById('view').innerHTML = '<div class="empty">正在加载…</div>';
   try {
     await load();
-    const saved = readView();
-    if (saved) S.view = saved;
     await loadIdentity();
     const mine = readView();
     if (mine && mine !== S.view) S.view = mine;
