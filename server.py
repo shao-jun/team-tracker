@@ -633,9 +633,11 @@ def build_report(start_s, end_s):
             if latest:
                 tail = "；最新进展：" + latest["content"]
             flag = "「阻塞」" if t["status"] == "blocked" else ""
-            lines.append("- %s**%s**%s — %s · 进度 %d%%%s · 截止 %s" % (
+            touched = any(u["task_id"] == t["id"] for u in ups)
+            idle = "" if touched else " · **本周无进展**"
+            lines.append("- %s**%s**%s — %s · 进度 %d%%%s · 截止 %s%s" % (
                 "⚠️ " if t["status"] == "blocked" else "", t["title"], flag,
-                mname.get(t["member_id"], "未指派"), t["progress"], tail, fdate(t["due_date"])))
+                mname.get(t["member_id"], "未指派"), t["progress"], tail, fdate(t["due_date"]), idle))
     else:
         lines.append("- 无进行中事务")
     if paused:
