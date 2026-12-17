@@ -576,6 +576,9 @@ def build_report(start_s, end_s):
     ups = rows(c.execute(
         "SELECT * FROM updates WHERE date(created_at) BETWEEN ? AND ? ORDER BY created_at DESC",
         (start_s, end_s)))
+    wlogs = rows(c.execute(
+        "SELECT * FROM task_logs WHERE action!='create' AND date(created_at) BETWEEN ? AND ? ORDER BY id",
+        (start_s, end_s)))
     c.close()
 
     def fdate(s):
@@ -628,16 +631,31 @@ def build_report(start_s, end_s):
     lines.append("## 二、进行中（%d 项）" % len(doing))
     if doing:
         for t in sorted(doing, key=lambda x: (x["due_date"] or "9999", -x["progress"])):
-            tail = ""
-            latest = next((u for u in ups if u["task_id"] == t["id"] and u["kind"] == "note"), None)
-            if latest:
-                tail = "；最新进展：" + latest["content"]
+            # 本周的进展记录：人工写的进展优先，其次是进度/状态变化，都没有才算本周无进展
+            notes = [u for u in ups if u["task_id"] == t["id"] and u["kind"] == "note"
+                     and (u["content"] or "").strip() not in ("", "（图片）")]
+            lgs = [l for l in wlogs if l["task_id"] == t["id"]]
+            prog = [l for l in lgs if l["field"] == "progress"]
+            stg = [l for l in lgs if l["field"] == "status"]
+            detail = ""
+            if notes:
+                if len(notes) <= 3:
+                    detail = "；".join(u["content"].strip() for u in reversed(notes))
+                else:
+                    detail = notes[0]["content"].strip() + "（本周共 %d 条进展）" % len(notes)
+            elif prog:
+                detail = "进度 %s → %s" % (prog[0]["old_value"], prog[-1]["new_value"])
+            elif stg:
+                detail = "状态 %s → %s" % (stg[0]["old_value"], stg[-1]["new_value"])
+            elif start_s <= (t["created_at"] or "")[:10] <= end_s:
+                detail = "本周新建" 
+            tail = ("；进展：" + detail) if detail else ""
             flag = "「阻塞」" if t["status"] == "blocked" else ""
-            touched = any(u["task_id"] == t["id"] for u in ups)
+            touched = bool(notes or lgs or any(u["task_id"] == t["id"] for u in ups))
             idle = "" if touched else " · **本周无进展**"
-            lines.append("- %s**%s**%s — %s · 进度 %d%%%s · 截止 %s%s" % (
+            lines.append("- %s**%s**%s — %s · 进度 %d%% · 截止 %s%s%s" % (
                 "⚠️ " if t["status"] == "blocked" else "", t["title"], flag,
-                mname.get(t["member_id"], "未指派"), t["progress"], tail, fdate(t["due_date"]), idle))
+                mname.get(t["member_id"], "未指派"), t["progress"], fdate(t["due_date"]), tail, idle))
     else:
         lines.append("- 无进行中事务")
     if paused:
